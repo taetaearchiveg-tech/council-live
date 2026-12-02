@@ -91,6 +91,15 @@ body.focusing #ebar { display:flex; }
 .card .err { color:#e53935; font-size:13px; margin-top:10px; min-height:1em; }
 #pinBox { position:fixed; inset:0; z-index:20; background:rgba(0,0,0,.45); }
 #pinBox .card { margin-top:14vh; }
+/* 현장 녹음 */
+header button.mic { font-weight:700; }
+header button.mic.rec { background:#e53935; color:#fff; border-color:#e53935; font-variant-numeric:tabular-nums; }
+header button.mic.wait { background:#fdecea; color:#e53935; border-color:#e53935; }
+#micbar { display:flex; align-items:center; gap:8px; padding:0 10px 8px; font-size:13px; color:var(--sub); }
+#micbar .lv { flex:1; height:6px; border-radius:3px; background:var(--line); overflow:hidden; }
+#micbar .lv i { display:block; height:100%; width:0; background:#43a047; transition:width .12s linear; }
+#micbar.warn .lv i { background:#f9a825; }
+#micbar span { white-space:nowrap; }
 #toast { position:fixed; left:50%; transform:translateX(-50%); bottom:calc(env(safe-area-inset-bottom) + 90px); z-index:30;
   background:rgba(0,0,0,.82); color:#fff; padding:10px 16px; border-radius:20px; font-size:14px; max-width:90vw; text-align:center; }
 </style>
@@ -100,11 +109,13 @@ body.focusing #ebar { display:flex; }
   <header>
     <span id="dot" class="dot"></span>
     <div class="ttl"><b id="name">실시간 속기</b><small id="sub">연결 중…</small></div>
+    <button id="btnMic" class="mic" aria-label="현장 녹음">🎙</button>
     <button id="btnEdit" aria-label="편집">✏️</button>
     <button id="aDown" aria-label="글자 작게">가-</button>
     <button id="aUp" aria-label="글자 크게">가+</button>
     <button id="btnMenu" aria-label="메뉴">⋯</button>
   </header>
+  <div id="micbar" class="hidden"><span id="micTxt">현장 녹음 준비 중…</span><span class="lv"><i id="micLv"></i></span></div>
   <div id="spkbar"></div>
 </div>
 <div id="menu" class="hidden">
@@ -224,7 +235,7 @@ $('#btnJoin').onclick = () => {
   room = v; store.set('room', room); history.replaceState(null, '', '?r=' + room); start();
 };
 $('#code').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#btnJoin').click(); });
-$('#btnLeave').onclick = () => { setEditing(false); stop(); showJoin(); };
+$('#btnLeave').onclick = () => { if (mic.on) micStop(true); setEditing(false); stop(); showJoin(); };
 
 // ───── 받아오기 ─────
 let ver = 0, segs = new Map(), name = '', timer = null, alive = false, firstLoad = true, lastData = null;
@@ -268,7 +279,7 @@ function updateStatus() {
   const age = (Date.now() - new Date(d.updated_at).getTime()) / 1000;
   const pend = Object.keys(pending).length ? ' · 반영 중…' : '';
   if (age > 75) setStatus('err', 'PC 응답 없음 · 마지막 ' + ago(age) + ' 전');
-  else if (d.recording) setStatus('rec', '받아쓰는 중' + (curSpeaker ? ' · ' + curSpeaker : '') + pend);
+  else if (d.recording) setStatus('rec', (mic.ok ? '현장 녹음 받아쓰는 중' : '받아쓰는 중') + (curSpeaker ? ' · ' + curSpeaker : '') + pend);
   else setStatus('idle', (editing ? '편집 중' : '받아쓰기 멈춤') + ' · 문단 ' + segs.size + '개' + pend);
 }
 const ago = (s) => s < 3600 ? Math.round(s / 60) + '분' : Math.round(s / 3600) + '시간';
@@ -372,8 +383,9 @@ $('#btnEdit').onclick = () => {
 };
 
 // 접속번호
+let pinFor = '';
 function openPin(msg) { $('#pinBox').classList.remove('hidden'); $('#pinErr').textContent = msg || ''; $('#pin').value = ''; setTimeout(() => $('#pin').focus(), 50); }
-$('#btnPinCancel').onclick = () => $('#pinBox').classList.add('hidden');
+$('#btnPinCancel').onclick = () => { pinFor = ''; $('#pinBox').classList.add('hidden'); };
 $('#pin').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#btnPin').click(); });
 $('#btnPin').onclick = async () => {
   const pin = $('#pin').value.trim();
@@ -381,11 +393,15 @@ $('#btnPin').onclick = async () => {
   $('#pinErr').textContent = '확인 중…';
   try {
     const r = await rpc('live_edit', { p_room: room, p_pin: pin, p_op: { op: 'check' } });
-    if (r.ok) { store.set(pinKey(), pin); $('#pinBox').classList.add('hidden'); setEditing(true); toast('문단을 누르면 바로 고칠 수 있습니다'); }
+    if (r.ok) {
+      store.set(pinKey(), pin); $('#pinBox').classList.add('hidden');
+      if (pinFor === 'mic') { pinFor = ''; toast('확인되었습니다. 🎙을 한 번 더 누르면 녹음을 시작합니다', 4000); }
+      else { setEditing(true); toast('문단을 누르면 바로 고칠 수 있습니다'); }
+    }
     else $('#pinErr').textContent = errText(r.error);
   } catch { $('#pinErr').textContent = '연결이 안 됩니다. 잠시 후 다시 해 보세요.'; }
 };
-$('#btnForgetPin').onclick = () => { store.del(pinKey()); setEditing(false); $('#menu').classList.add('hidden'); toast('이 휴대폰의 편집을 잠갔습니다'); };
+$('#btnForgetPin').onclick = () => { if (mic.on) micStop(true); store.del(pinKey()); setEditing(false); $('#menu').classList.add('hidden'); toast('이 휴대폰의 편집을 잠갔습니다'); };
 function errText(e) {
   return ({ wrong_pin: '접속번호가 맞지 않습니다. PC 화면의 번호를 다시 확인하세요.',
     locked: '여러 번 틀려서 10분 동안 막혔습니다.', edit_off: 'PC 프로그램을 새 버전으로 다시 켜야 고칠 수 있습니다.',
@@ -514,6 +530,202 @@ function stop() { alive = false; clearTimeout(timer); }
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && alive) { clearTimeout(timer); tick(); wakeOn(); }
 });
+
+// ───── 현장 녹음: 휴대폰 마이크 → 중계 서버(실시간 채널) → PC 프로그램 → 리턴제로 ─────
+// 소리는 16kHz로 줄이고 μ-law(8비트)로 압축해 0.5초마다 보낸다 (1시간에 약 75MB).
+// 채널 이름은 방 코드 + 접속번호로 만든 해시라서 접속번호를 아는 사람만 들어올 수 있다.
+const MIC_WORKLET = `
+class Ulaw16k extends AudioWorkletProcessor {
+  constructor() { super(); this.ratio = sampleRate / 16000; this.pos = 0; this.acc = 0; this.accN = 0;
+    this.out = new Uint8Array(8000); this.n = 0; this.level = 0; }
+  enc(v) {
+    let s = v < 0 ? Math.max(-32768, Math.round(v * 32768)) : Math.min(32767, Math.round(v * 32767));
+    let sign = 0; if (s < 0) { sign = 0x80; s = -s; }
+    if (s > 32635) s = 32635; s += 0x84;
+    let exp = 7; for (let m = 0x4000; (s & m) === 0 && exp > 0; exp--, m >>= 1);
+    return (~(sign | (exp << 4) | ((s >> (exp + 3)) & 0x0F))) & 0xFF;
+  }
+  process(inputs) {
+    const inp = inputs[0]; if (!inp || !inp.length) return true;
+    const a = inp[0], b = inp[1] || inp[0];
+    for (let i = 0; i < a.length; i++) {
+      this.acc += (a[i] + b[i]) * 0.5; this.accN++; this.pos += 1;
+      if (this.pos >= this.ratio) {
+        this.pos -= this.ratio;
+        const v = Math.max(-1, Math.min(1, this.acc / this.accN)); this.acc = 0; this.accN = 0;
+        this.level = Math.max(this.level * 0.999, Math.abs(v));
+        this.out[this.n++] = this.enc(v);
+        if (this.n === this.out.length) {
+          this.port.postMessage({ d: this.out.buffer, level: this.level }, [this.out.buffer]);
+          this.out = new Uint8Array(8000); this.n = 0;
+        }
+      }
+    }
+    return true;
+  }
+}
+registerProcessor('ulaw16k', Ulaw16k);`;
+
+const mic = { on: false, ok: false, ws: null, ctx: null, stream: null, node: null, wake: null, sid: '', topic: '',
+  ref: 0, hb: null, queue: [], seq: 0, t0: 0, waitT: null, takeover: false, clock: null, lastLv: 0 };
+
+async function micTopic(pin) {
+  const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${room}:${pin}:mic`));
+  return 'aud-' + [...new Uint8Array(h)].map((x) => x.toString(16).padStart(2, '0')).join('').slice(0, 32);
+}
+const b64 = (buf) => { const u = new Uint8Array(buf); let s = ''; for (let i = 0; i < u.length; i += 4096) s += String.fromCharCode.apply(null, u.subarray(i, i + 4096)); return btoa(s); };
+
+function micUI(mode, text) {
+  const btn = $('#btnMic'), bar = $('#micbar');
+  btn.classList.toggle('rec', mode === 'rec'); btn.classList.toggle('wait', mode === 'wait');
+  bar.classList.toggle('hidden', mode === 'off'); bar.classList.toggle('warn', mode === 'wait');
+  if (mode === 'off') { btn.textContent = '🎙'; $('#micLv').style.width = '0'; }
+  if (text) $('#micTxt').textContent = text;
+}
+function micClock() {
+  if (!mic.on) return;
+  const s = Math.floor((Date.now() - mic.t0) / 1000);
+  $('#btnMic').textContent = (mic.ok ? '■ ' : '… ') + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  if (mic.ok && Date.now() - mic.lastLv > 4000) micUI('wait', '마이크 소리가 들어오지 않습니다');
+}
+
+$('#btnMic').onclick = () => {
+  if (mic.on) { if (confirm('현장 녹음을 멈출까요?')) micStop(true); return; }
+  micStart();
+};
+
+async function micStart() {
+  if (lastData && lastData.editable === false) { toast('PC 받아쓰기 프로그램을 새 버전으로 다시 켜야 현장 녹음을 쓸 수 있습니다.', 4000); return; }
+  const pin = store.get(pinKey(), '');
+  if (!pin) { pinFor = 'mic'; openPin('현장 녹음도 PC의 접속번호가 필요합니다'); return; }
+  if (!navigator.mediaDevices?.getUserMedia || !window.AudioWorkletNode) { toast('이 브라우저에서는 녹음을 할 수 없습니다. 크롬이나 사파리 최신 버전을 쓰세요.', 4500); return; }
+  // 아이폰은 버튼을 누른 그 순간에 소리 장치를 만들어야 한다
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  Object.assign(mic, { on: true, ok: false, ctx, queue: [], seq: 0, t0: Date.now(), takeover: false, lastLv: Date.now(),
+    sid: Math.random().toString(36).slice(2, 12) });
+  micUI('wait', '마이크 준비 중…'); $('#btnMic').textContent = '…';
+  try {
+    const r = await rpc('live_edit', { p_room: room, p_pin: pin, p_op: { op: 'check' } });
+    if (!r.ok) {
+      micStop(false);
+      if (r.error === 'wrong_pin') { store.del(pinKey()); pinFor = 'mic'; openPin(errText(r.error)); } else toast(errText(r.error), 4000);
+      return;
+    }
+    mic.topic = await micTopic(pin);
+    mic.stream = await navigator.mediaDevices.getUserMedia({
+      audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: true } });
+    await ctx.resume();
+    const url = URL.createObjectURL(new Blob([MIC_WORKLET], { type: 'application/javascript' }));
+    await ctx.audioWorklet.addModule(url); URL.revokeObjectURL(url);
+    mic.node = new AudioWorkletNode(ctx, 'ulaw16k');
+    ctx.createMediaStreamSource(mic.stream).connect(mic.node);
+    mic.node.port.onmessage = (e) => micChunk(e.data);
+    mic.stream.getAudioTracks()[0].addEventListener('ended', () => micFail('마이크가 꺼졌습니다 (다른 앱이 마이크를 쓰거나 화면이 꺼졌을 수 있습니다).'));
+  } catch (e) {
+    micFail(e && e.name === 'NotAllowedError' ? '마이크 사용을 허용해야 녹음할 수 있습니다. 브라우저 주소창 왼쪽 설정에서 마이크를 허용하세요.' : '마이크를 켜지 못했습니다: ' + (e.message || e));
+    return;
+  }
+  try { mic.wake = await navigator.wakeLock.request('screen'); } catch {}
+  mic.clock = setInterval(micClock, 1000);
+  micUI('wait', 'PC에 연결하는 중…');
+  rtConnect();
+}
+
+function micChunk(m) {
+  if (!mic.on) return;
+  const lv = Math.min(100, m.level * 140);
+  $('#micLv').style.width = lv + '%';
+  if (m.level > 0.003) { if (mic.ok && Date.now() - mic.lastLv > 4000) micUI('rec', '현장 녹음 중 · PC로 보내는 중'); mic.lastLv = Date.now(); }
+  mic.queue.push(b64(m.d));
+  if (mic.queue.length > 60) mic.queue.shift();   // 연결이 끊겨도 30초까지는 모아 두었다가 보낸다
+  micFlush();
+}
+function micFlush() {
+  if (!mic.ok) return;
+  while (mic.queue.length) {
+    if (!rtBroadcast('a', { q: mic.seq, d: mic.queue[0] })) return;
+    mic.queue.shift(); mic.seq++;
+  }
+}
+
+// Supabase 실시간 채널 (Phoenix 웹소켓)
+function rtSend(event, payload, topic) {
+  const ws = mic.ws; if (!ws || ws.readyState !== 1) return false;
+  ws.send(JSON.stringify({ topic: topic || 'realtime:' + mic.topic, event, payload, ref: String(++mic.ref) }));
+  return true;
+}
+const rtBroadcast = (event, payload) => rtSend('broadcast', { type: 'broadcast', event, payload: { sid: mic.sid, ...payload } });
+function rtConnect() {
+  const ws = new WebSocket(SB_URL.replace('https://', 'wss://') + '/realtime/v1/websocket?apikey=' + encodeURIComponent(SB_KEY) + '&vsn=1.0.0');
+  mic.ws = ws;
+  ws.onopen = () => {
+    rtSend('phx_join', { config: { broadcast: { ack: false, self: false }, presence: { key: '' }, private: false } });
+    clearInterval(mic.hb); mic.hb = setInterval(() => rtSend('heartbeat', {}, 'phoenix'), 20000);
+  };
+  ws.onmessage = (e) => {
+    let m; try { m = JSON.parse(e.data); } catch { return; }
+    if (m.event === 'phx_reply' && m.topic === 'realtime:' + mic.topic && m.payload && m.payload.status) {
+      if (m.payload.status === 'ok') micAsk(); else micFail('중계 채널에 들어가지 못했습니다: ' + JSON.stringify(m.payload.response || '').slice(0, 80));
+    } else if (m.event === 'broadcast' && m.payload && m.payload.event === 'st') micStatus(m.payload.payload || {});
+  };
+  ws.onclose = () => {
+    if (ws !== mic.ws) return;
+    clearInterval(mic.hb); mic.ok = false;
+    if (mic.on) { micUI('wait', '인터넷이 끊겼습니다 · 다시 연결하는 중 (소리는 모아 두는 중)'); setTimeout(() => { if (mic.on && ws === mic.ws) rtConnect(); }, 1500); }
+  };
+}
+// PC에 받아쓰기 자리를 달라고 한다
+function micAsk() {
+  rtBroadcast('start', { takeover: mic.takeover, dev: '휴대폰(현장)' });
+  clearTimeout(mic.waitT);
+  mic.waitT = setTimeout(() => {
+    if (mic.on && !mic.ok) micUI('wait', 'PC가 응답하지 않습니다 · PC 프로그램과 [실시간 보기]가 켜져 있는지 확인하세요');
+    if (mic.on && !mic.ok) micAsk();
+  }, 8000);
+}
+function micStatus(p) {
+  if (p.to !== mic.sid || !mic.on) return;
+  if (p.state === 'ok') {
+    clearTimeout(mic.waitT);
+    const first = !mic.seq;
+    mic.ok = true; mic.takeover = false; mic.lastLv = Date.now();
+    micUI('rec', '현장 녹음 중 · PC로 보내는 중'); micFlush(); updateStatus();
+    if (first) toast('현장 녹음을 시작했습니다. 휴대폰을 스피커 가까이 두세요.', 3500);
+  } else if (p.state === 'busy') {
+    clearTimeout(mic.waitT);
+    if (!mic.seq && confirm(`${p.by || 'PC'}에서 받아쓰는 중입니다.\n휴대폰 마이크로 넘겨받을까요? (${p.by || 'PC'}의 받아쓰기는 멈춥니다)`)) {
+      mic.takeover = true; micAsk();
+    } else { micStop(false); if (mic.seq) toast(`${p.by || 'PC'}에서 받아쓰기를 하고 있어 현장 녹음을 멈췄습니다`, 4500); }
+  } else if (p.state === 'taken') {
+    micStop(false); toast(`${p.by || 'PC'}에서 받아쓰기를 넘겨받아 현장 녹음을 멈췄습니다`, 5000);
+  } else if (p.state === 'stopped') {
+    // 연결이 오래 끊겨 PC가 녹음을 닫았다 → 비어 있으면 다시 잡는다
+    if (mic.ok) { mic.ok = false; micUI('wait', 'PC에 다시 연결하는 중…'); micAsk(); }
+  } else if (p.state === 'error') {
+    toast('PC 받아쓰기 오류: ' + (p.msg || ''), 5000);
+  }
+}
+function micFail(msg) { if (mic.on) micStop(true); toast(msg, 6000); }
+function micStop(tellPc) {
+  if (tellPc && mic.ok) rtBroadcast('stop', {});
+  mic.on = false; mic.ok = false;
+  clearTimeout(mic.waitT); clearInterval(mic.clock); clearInterval(mic.hb);
+  const ws = mic.ws; mic.ws = null; if (ws) setTimeout(() => { try { ws.close(); } catch {} }, 300);
+  try { mic.node && (mic.node.port.onmessage = null); } catch {}
+  try { mic.stream && mic.stream.getTracks().forEach((t) => t.stop()); } catch {}
+  try { mic.ctx && mic.ctx.close(); } catch {}
+  try { mic.wake && mic.wake.release(); } catch {}
+  Object.assign(mic, { node: null, stream: null, ctx: null, wake: null, queue: [] });
+  micUI('off'); updateStatus();
+}
+// 다른 앱으로 갔다가 돌아왔을 때: 마이크가 멈췄으면 알리고, 화면 꺼짐 방지를 다시 건다
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState !== 'visible' || !mic.on) return;
+  if (mic.stream && mic.stream.getAudioTracks()[0]?.readyState === 'ended') { micFail('다른 화면으로 넘어가 마이크가 멈췄습니다. 🎙을 다시 눌러 주세요.'); return; }
+  try { if (mic.ctx && mic.ctx.state !== 'running') await mic.ctx.resume(); } catch {}
+  try { mic.wake = await navigator.wakeLock.request('screen'); } catch {}
+});
+addEventListener('pagehide', () => { if (mic.on) rtBroadcast('stop', {}); });
 
 if (room) start(); else showJoin();
 </script>
