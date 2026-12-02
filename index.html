@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>실시간 속기</title>
 <meta name="theme-color" content="#1f5fbf">
 <meta name="robots" content="noindex">
@@ -16,14 +16,14 @@
 <style>
 :root {
   --bg:#f7f7f5; --card:#fff; --ink:#1d1d1f; --sub:#8a8a8e; --line:#e6e6e3; --accent:#1f5fbf;
-  --spk:#1f5fbf; --mark:#a15c00; --fs:19px;
+  --spk:#1f5fbf; --mark:#a15c00; --fs:19px; --edit:#fffbe6;
 }
-:root.dark { --bg:#111214; --card:#1b1c1f; --ink:#e9e9ea; --sub:#8d8f95; --line:#2a2c30; --accent:#6ea4ff; --spk:#8ab6ff; --mark:#f0b45c; }
+:root.dark { --bg:#111214; --card:#1b1c1f; --ink:#e9e9ea; --sub:#8d8f95; --line:#2a2c30; --accent:#6ea4ff; --spk:#8ab6ff; --mark:#f0b45c; --edit:#2a2614; }
 * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
 html, body { margin:0; background:var(--bg); color:var(--ink);
   font-family:"Pretendard","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif; }
-header { position:sticky; top:0; z-index:5; background:var(--card); border-bottom:1px solid var(--line);
-  padding:calc(env(safe-area-inset-top) + 8px) 12px 8px; display:flex; align-items:center; gap:8px; }
+.top { position:sticky; top:0; z-index:5; background:var(--card); border-bottom:1px solid var(--line); }
+header { padding:calc(env(safe-area-inset-top) + 8px) 10px 8px; display:flex; align-items:center; gap:6px; }
 .dot { width:10px; height:10px; border-radius:50%; background:#bbb; flex:none; }
 .dot.rec { background:#e53935; box-shadow:0 0 0 0 rgba(229,57,53,.6); animation:pulse 1.6s infinite; }
 .dot.idle { background:#9e9e9e; } .dot.err { background:#f9a825; }
@@ -32,50 +32,81 @@ header { position:sticky; top:0; z-index:5; background:var(--card); border-botto
 .ttl b { display:block; font-size:15px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .ttl small { display:block; font-size:12px; color:var(--sub); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 header button { font:inherit; font-size:15px; border:1px solid var(--line); background:var(--card); color:var(--ink);
-  border-radius:8px; min-width:38px; height:36px; padding:0 8px; }
-header button.on { background:var(--accent); color:#fff; border-color:var(--accent); }
-main { padding:8px 14px calc(env(safe-area-inset-bottom) + 90px); max-width:820px; margin:0 auto; }
-.p { font-size:var(--fs); line-height:1.65; margin:0 0 .55em; word-break:keep-all; overflow-wrap:anywhere; }
-.p time { display:inline-block; font-size:.62em; color:var(--sub); margin-right:.5em; font-variant-numeric:tabular-nums; vertical-align:.1em; }
-body:not(.showtime) .p time { display:none; }
+  border-radius:8px; min-width:36px; height:36px; padding:0 7px; flex:none; }
+header button.on { background:#f2b705; color:#000; border-color:#f2b705; font-weight:700; }
+/* 화자 버튼 줄 (편집 모드) */
+#spkbar { display:none; gap:6px; overflow-x:auto; padding:0 10px 8px; scrollbar-width:none; }
+#spkbar::-webkit-scrollbar { display:none; }
+body.editing #spkbar { display:flex; }
+#spkbar button { flex:none; font:inherit; font-size:14px; padding:7px 11px; border-radius:16px; border:1px solid var(--line);
+  background:var(--bg); color:var(--ink); white-space:nowrap; }
+#spkbar button.cur { background:var(--accent); color:#fff; border-color:var(--accent); }
+#spkbar button.mkb { color:var(--mark); border-color:var(--mark); background:transparent; }
+#spkbar .sep { flex:none; width:1px; background:var(--line); margin:4px 2px; }
+main { padding:8px 14px calc(env(safe-area-inset-bottom) + 110px); max-width:820px; margin:0 auto; }
+.blk { margin:0 0 .55em; }
 .spk { font-size:calc(var(--fs) * .82); font-weight:700; color:var(--spk); margin:1.1em 0 .25em; }
-.spk:first-child { margin-top:.3em; }
+.blk:first-child .spk { margin-top:.3em; }
+.row { display:flex; gap:.5em; align-items:baseline; }
+.tm { flex:none; font-size:calc(var(--fs) * .62); color:var(--sub); font-variant-numeric:tabular-nums; display:none; }
+body.showtime .tm { display:block; }
+.p { flex:1; min-width:0; font-size:var(--fs); line-height:1.65; margin:0; word-break:keep-all; overflow-wrap:anywhere;
+  outline:none; border-radius:6px; white-space:pre-wrap; }
+body.editing .p { padding:2px 6px; margin:0 -6px; }
+body.editing .p:focus { background:var(--edit); box-shadow:0 0 0 2px #f2b705; }
+.p.pending { color:var(--sub); }
 .mk { text-align:center; color:var(--mark); font-size:calc(var(--fs) * .85); margin:1em 0; font-weight:600; }
-.p.new { animation:flash 1.8s ease-out; }
+.blk.new .p { animation:flash 1.8s ease-out; }
 @keyframes flash { from { background:rgba(31,95,191,.16); } to { background:transparent; } }
 #interim { font-size:var(--fs); line-height:1.65; color:var(--sub); font-style:italic; min-height:1.65em; }
 .empty { color:var(--sub); text-align:center; margin-top:30vh; font-size:16px; line-height:1.7; }
 #follow { position:fixed; right:16px; bottom:calc(env(safe-area-inset-bottom) + 18px); z-index:6; border:none;
   background:var(--accent); color:#fff; font:inherit; font-size:15px; padding:11px 16px; border-radius:24px;
   box-shadow:0 4px 14px rgba(0,0,0,.25); }
+body.focusing #follow { display:none; }
+/* 편집 버튼 줄 */
+#ebar { position:fixed; left:0; right:0; bottom:0; z-index:9; display:none; gap:6px; padding:8px 10px calc(env(safe-area-inset-bottom) + 8px);
+  background:var(--card); border-top:1px solid var(--line); box-shadow:0 -4px 14px rgba(0,0,0,.08); }
+body.focusing #ebar { display:flex; }
+#ebar button { flex:1; font:inherit; font-size:15px; padding:11px 4px; border-radius:8px; border:1px solid var(--line);
+  background:var(--bg); color:var(--ink); }
+#ebar button.done { background:var(--accent); color:#fff; border-color:var(--accent); }
+#ebar button.del { color:#e53935; }
 .hidden { display:none !important; }
-#menu { position:fixed; right:10px; top:calc(env(safe-area-inset-top) + 56px); z-index:7; background:var(--card);
-  border:1px solid var(--line); border-radius:12px; box-shadow:0 8px 30px rgba(0,0,0,.2); padding:6px; min-width:220px; }
+#menu { position:fixed; right:10px; top:calc(env(safe-area-inset-top) + 56px); z-index:10; background:var(--card);
+  border:1px solid var(--line); border-radius:12px; box-shadow:0 8px 30px rgba(0,0,0,.2); padding:6px; min-width:230px; }
 #menu button, #menu label { display:flex; width:100%; align-items:center; gap:10px; font:inherit; font-size:15px; padding:11px 12px;
   border:none; background:none; color:var(--ink); text-align:left; border-radius:8px; }
 #menu hr { border:none; border-top:1px solid var(--line); margin:4px 0; }
 #menu .note { font-size:12px; color:var(--sub); padding:4px 12px 8px; line-height:1.5; }
-/* 방 코드 넣기 */
-#join { max-width:360px; margin:16vh auto 0; padding:24px 20px; background:var(--card); border-radius:14px;
+/* 방 코드·접속번호 넣기 */
+.card { max-width:360px; margin:16vh auto 0; padding:24px 20px; background:var(--card); border-radius:14px;
   box-shadow:0 4px 20px rgba(0,0,0,.08); text-align:center; }
-#join h2 { margin:0 0 6px; font-size:19px; } #join p { color:var(--sub); font-size:14px; line-height:1.6; margin:0 0 16px; }
-#join input { font:inherit; font-size:24px; letter-spacing:3px; text-align:center; width:100%; padding:10px;
-  border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--ink); text-transform:lowercase; }
-#join button { margin-top:12px; width:100%; padding:13px; font:inherit; font-size:16px; background:var(--accent);
+.card h2 { margin:0 0 6px; font-size:19px; } .card p { color:var(--sub); font-size:14px; line-height:1.6; margin:0 0 16px; }
+.card input { font:inherit; font-size:24px; letter-spacing:3px; text-align:center; width:100%; padding:10px;
+  border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--ink); }
+.card button { margin-top:12px; width:100%; padding:13px; font:inherit; font-size:16px; background:var(--accent);
   color:#fff; border:none; border-radius:8px; }
-#join .err { color:#e53935; font-size:13px; margin-top:10px; min-height:1em; }
-#toast { position:fixed; left:50%; transform:translateX(-50%); bottom:calc(env(safe-area-inset-bottom) + 80px); z-index:8;
-  background:rgba(0,0,0,.8); color:#fff; padding:10px 16px; border-radius:20px; font-size:14px; }
+.card button.ghost { background:none; color:var(--sub); margin-top:4px; }
+.card .err { color:#e53935; font-size:13px; margin-top:10px; min-height:1em; }
+#pinBox { position:fixed; inset:0; z-index:20; background:rgba(0,0,0,.45); }
+#pinBox .card { margin-top:14vh; }
+#toast { position:fixed; left:50%; transform:translateX(-50%); bottom:calc(env(safe-area-inset-bottom) + 90px); z-index:30;
+  background:rgba(0,0,0,.82); color:#fff; padding:10px 16px; border-radius:20px; font-size:14px; max-width:90vw; text-align:center; }
 </style>
 </head>
 <body>
-<header id="hdr" class="hidden">
-  <span id="dot" class="dot"></span>
-  <div class="ttl"><b id="name">실시간 속기</b><small id="sub">연결 중…</small></div>
-  <button id="aDown" aria-label="글자 작게">가-</button>
-  <button id="aUp" aria-label="글자 크게">가+</button>
-  <button id="btnMenu" aria-label="메뉴">⋯</button>
-</header>
+<div class="top hidden" id="top">
+  <header>
+    <span id="dot" class="dot"></span>
+    <div class="ttl"><b id="name">실시간 속기</b><small id="sub">연결 중…</small></div>
+    <button id="btnEdit" aria-label="편집">✏️</button>
+    <button id="aDown" aria-label="글자 작게">가-</button>
+    <button id="aUp" aria-label="글자 크게">가+</button>
+    <button id="btnMenu" aria-label="메뉴">⋯</button>
+  </header>
+  <div id="spkbar"></div>
+</div>
 <div id="menu" class="hidden">
   <label><input type="checkbox" id="optTime"> 시각 표시</label>
   <label><input type="checkbox" id="optWake"> 화면 꺼지지 않게</label>
@@ -83,11 +114,12 @@ body:not(.showtime) .p time { display:none; }
   <hr>
   <button id="btnTop">⇡ 맨 처음으로</button>
   <button id="btnInstall" class="hidden">📲 홈 화면에 앱 설치</button>
+  <button id="btnForgetPin">🔒 이 휴대폰 편집 잠그기</button>
   <button id="btnLeave">방 코드 다시 넣기</button>
   <div class="note" id="installNote"></div>
 </div>
 
-<section id="join" class="hidden">
+<section id="join" class="card hidden">
   <h2>실시간 속기</h2>
   <p>PC 받아쓰기 프로그램의 <b>[📱 휴대폰 연결]</b>에 나오는<br>QR을 찍거나 <b>방 코드</b>를 넣으세요.</p>
   <input id="code" maxlength="20" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="방 코드">
@@ -95,8 +127,25 @@ body:not(.showtime) .p time { display:none; }
   <div class="err" id="joinErr"></div>
 </section>
 
+<div id="pinBox" class="hidden">
+  <section class="card">
+    <h2>✏️ 휴대폰에서 고치기</h2>
+    <p>PC 화면 <b>[📱 휴대폰 연결]</b>에 나오는<br><b>6자리 접속번호</b>를 넣으세요. 한 번 넣으면 이 휴대폰에 기억됩니다.</p>
+    <input id="pin" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" placeholder="●●●●●●">
+    <button id="btnPin">편집 시작</button>
+    <button id="btnPinCancel" class="ghost">취소</button>
+    <div class="err" id="pinErr"></div>
+  </section>
+</div>
+
 <main id="doc" class="hidden"><div id="list"></div><div id="interim"></div></main>
 <button id="follow" class="hidden">↓ 최신 내용</button>
+<div id="ebar">
+  <button data-act="split">나누기</button>
+  <button data-act="merge">앞과 합치기</button>
+  <button data-act="delete" class="del">삭제</button>
+  <button data-act="done" class="done">완료</button>
+</div>
 <div id="toast" class="hidden"></div>
 
 <script>
@@ -106,12 +155,22 @@ const $ = (s) => document.querySelector(s);
 const store = {
   get(k, d) { try { const v = localStorage.getItem('cl_' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem('cl_' + k, JSON.stringify(v)); } catch {} },
+  del(k) { try { localStorage.removeItem('cl_' + k); } catch {} },
 };
+async function rpc(fn, body) {
+  const r = await fetch(`${SB_URL}/rest/v1/rpc/${fn}`, {
+    method: 'POST', cache: 'no-store',
+    headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return r.json();
+}
 
 // ───── 방 코드: 주소(?r=) → 저장된 값 → 직접 입력 ─────
-let room = new URLSearchParams(location.search).get('r') || store.get('room', '');
-room = (room || '').trim().toLowerCase();
+let room = (new URLSearchParams(location.search).get('r') || store.get('room', '') || '').trim().toLowerCase();
 if (room) store.set('room', room);
+const pinKey = () => 'pin_' + room;
 
 // ───── 화면 설정 ─────
 let fs = store.get('fs', 19);
@@ -130,8 +189,8 @@ $('#optTime').onchange = (e) => { store.set('time', e.target.checked); setTime(e
 
 $('#btnMenu').onclick = (e) => { e.stopPropagation(); $('#menu').classList.toggle('hidden'); };
 document.addEventListener('click', (e) => { if (!$('#menu').contains(e.target)) $('#menu').classList.add('hidden'); });
-const toast = (t) => { const el = $('#toast'); el.textContent = t; el.classList.remove('hidden');
-  clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.add('hidden'), 2500); };
+const toast = (t, ms = 2600) => { const el = $('#toast'); el.textContent = t; el.classList.remove('hidden');
+  clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.add('hidden'), ms); };
 
 // ───── 화면 꺼짐 방지 ─────
 let wake = null;
@@ -156,7 +215,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
 
 // ───── 방 코드 입력 화면 ─────
 function showJoin(msg) {
-  $('#join').classList.remove('hidden'); $('#hdr').classList.add('hidden'); $('#doc').classList.add('hidden');
+  $('#join').classList.remove('hidden'); $('#top').classList.add('hidden'); $('#doc').classList.add('hidden');
   $('#joinErr').textContent = msg || ''; $('#code').value = room; $('#code').focus();
 }
 $('#btnJoin').onclick = () => {
@@ -165,38 +224,24 @@ $('#btnJoin').onclick = () => {
   room = v; store.set('room', room); history.replaceState(null, '', '?r=' + room); start();
 };
 $('#code').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#btnJoin').click(); });
-$('#btnLeave').onclick = () => { stop(); showJoin(); };
+$('#btnLeave').onclick = () => { setEditing(false); stop(); showJoin(); };
 
 // ───── 받아오기 ─────
-let ver = 0, segs = new Map(), name = '', timer = null, alive = false, lastOk = 0, firstLoad = true;
-async function pull() {
-  const r = await fetch(SB_URL + '/rest/v1/rpc/live_pull', {
-    method: 'POST', cache: 'no-store',
-    headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ p_room: room, p_since: ver }),
-  });
-  if (!r.ok) throw new Error('HTTP ' + r.status);
-  return r.json();
-}
-
+let ver = 0, segs = new Map(), name = '', timer = null, alive = false, firstLoad = true, lastData = null;
 async function tick() {
   if (!alive) return;
   try {
-    const d = await pull();
-    lastOk = Date.now();
+    const d = await rpc('live_pull', { p_room: room, p_since: ver });
     if (!d.found) {
       if (firstLoad) { stop(); showJoin('이 방 코드로 보내는 PC가 없습니다. PC에서 [실시간 보기 켜기]를 눌렀는지, 코드가 맞는지 확인하세요.'); return; }
-    } else {
-      firstLoad = false;
-      apply(d);
-    }
+    } else { firstLoad = false; apply(d); }
   } catch (e) {
     setStatus('err', '연결이 끊겼습니다. 다시 연결하는 중…');
   }
   if (alive) timer = setTimeout(tick, document.visibilityState === 'visible' ? 1000 : 5000);
 }
+function pullSoon() { if (!alive) return; clearTimeout(timer); timer = setTimeout(tick, 350); }
 
-let lastData = null;
 function apply(d) {
   lastData = d;
   const added = [];
@@ -209,6 +254,9 @@ function apply(d) {
   }
   ver = d.ver;
   if (d.name !== name) { name = d.name; $('#name').textContent = name || '실시간 속기'; document.title = (name ? name + ' · ' : '') + '실시간 속기'; }
+  if (JSON.stringify(d.speakers || []) !== JSON.stringify(speakers) || d.speaker !== curSpeaker) {
+    speakers = d.speakers || []; curSpeaker = d.speaker || ''; renderSpeakers();
+  }
   if (changed) render(added);
   const it = $('#interim');
   if (it.textContent !== (d.interim || '')) { it.textContent = d.interim || ''; if (following) toBottom(); }
@@ -218,30 +266,75 @@ function apply(d) {
 function updateStatus() {
   const d = lastData; if (!d) return;
   const age = (Date.now() - new Date(d.updated_at).getTime()) / 1000;
+  const pend = Object.keys(pending).length ? ' · 반영 중…' : '';
   if (age > 75) setStatus('err', 'PC 응답 없음 · 마지막 ' + ago(age) + ' 전');
-  else if (d.recording) setStatus('rec', '받아쓰는 중' + (d.speaker ? ' · ' + d.speaker : ''));
-  else setStatus('idle', '받아쓰기 멈춤 · 문단 ' + segs.size + '개');
+  else if (d.recording) setStatus('rec', '받아쓰는 중' + (curSpeaker ? ' · ' + curSpeaker : '') + pend);
+  else setStatus('idle', (editing ? '편집 중' : '받아쓰기 멈춤') + ' · 문단 ' + segs.size + '개' + pend);
 }
 const ago = (s) => s < 3600 ? Math.round(s / 60) + '분' : Math.round(s / 3600) + '시간';
 function setStatus(cls, text) { $('#dot').className = 'dot ' + cls; $('#sub').textContent = text; }
 setInterval(updateStatus, 10000);
 
-const esc = (t) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const hhmm = (t) => { const d = new Date(t * 1000); return d.toTimeString().slice(0, 8); };
+// ───── 그리기: 문단마다 하나의 덩어리를 유지해서, 고치는 중인 문단은 건드리지 않는다 ─────
+const blocks = new Map();   // 문단 id → { el, spk, tm, p }
+const pending = {};         // 문단 id → { text, at } : 보냈지만 아직 PC에 반영되지 않은 글
+const hhmm = (t) => new Date(t * 1000).toTimeString().slice(0, 8);
+function blockFor(s) {
+  let b = blocks.get(s.id);
+  if (b && b.kind !== s.kind) { b.el.remove(); blocks.delete(s.id); b = null; }
+  if (b) return b;
+  const el = document.createElement('div'); el.className = 'blk'; el.dataset.id = s.id;
+  if (s.kind === 'marker') {
+    const mk = document.createElement('div'); mk.className = 'mk'; el.append(mk);
+    b = { el, kind: s.kind, mk };
+  } else {
+    const spk = document.createElement('div'); spk.className = 'spk hidden';
+    const row = document.createElement('div'); row.className = 'row';
+    const tm = document.createElement('span'); tm.className = 'tm';
+    const p = document.createElement('div'); p.className = 'p'; p.dataset.id = s.id;
+    p.contentEditable = editing ? contentMode : 'false';
+    row.append(tm, p); el.append(spk, row);
+    b = { el, kind: s.kind, spk, tm, p };
+  }
+  blocks.set(s.id, b);
+  return b;
+}
 function render(added) {
   const list = [...segs.values()].sort((a, b) => a.ord - b.ord);
-  const fresh = new Set(added);
-  let cur = null, html = '';
+  const fresh = new Set(added), want = [];
+  let cur = null;
   for (const s of list) {
-    if (s.kind === 'marker') { html += `<div class="mk">(${esc(s.text)})</div>`; cur = null; continue; }
-    if (!s.text.trim()) continue;
+    const b = blockFor(s);
+    if (s.kind === 'marker') {
+      b.mk.textContent = `(${s.text})`; cur = null; want.push(b.el); continue;
+    }
+    // 보냈는데 아직 반영 안 된 글은 내 글을 보여 준다 (8초 지나면 PC 쪽을 믿는다)
+    const pd = pending[s.id];
+    if (pd && (pd.text === s.text || Date.now() - pd.at > 8000)) delete pending[s.id];
+    const text = pending[s.id] ? pending[s.id].text : s.text;
+    if (!text.trim() && document.activeElement !== b.p) { b.el.classList.add('hidden'); } else b.el.classList.remove('hidden');
     const spk = (s.speaker || '').trim();
-    if (spk && spk !== cur) { html += `<div class="spk">○${esc(spk)}</div>`; cur = spk; }
-    html += `<p class="p${fresh.has(s.id) ? ' new' : ''}"><time>${hhmm(s.t)}</time>${esc(s.text)}</p>`;
+    const showSpk = spk && spk !== cur;
+    b.spk.classList.toggle('hidden', !showSpk);
+    if (showSpk) b.spk.textContent = '○' + spk;
+    if (spk) cur = spk;
+    b.tm.textContent = hhmm(s.t);
+    if (document.activeElement !== b.p && b.p.textContent !== text) b.p.textContent = text;
+    b.p.classList.toggle('pending', !!pending[s.id]);
+    if (fresh.has(s.id)) { b.el.classList.remove('new'); void b.el.offsetWidth; b.el.classList.add('new'); }
+    want.push(b.el);
   }
-  const keep = following ? null : scrollY;
-  $('#list').innerHTML = html || '<div class="empty">아직 받아쓴 내용이 없습니다.<br>PC에서 받아쓰기를 시작하면 여기에 나타납니다.</div>';
-  if (following) toBottom(); else { scrollTo(0, keep); if (added.length) $('#follow').classList.remove('hidden'); }
+  // 없어진 문단 지우기 (고치는 중이던 문단이 지워졌으면 편집 끝)
+  for (const [id, b] of blocks) if (!segs.has(id)) {
+    if (b.p && document.activeElement === b.p) b.p.blur();
+    b.el.remove(); blocks.delete(id);
+  }
+  // 순서 맞추기 — 고치는 중인 문단 자체는 옮기지 않는다
+  const box = $('#list');
+  box.querySelector('.empty')?.remove();
+  want.forEach((el, i) => { const at = box.children[i]; if (at !== el) box.insertBefore(el, at || null); });
+  if (!want.length) box.innerHTML = '<div class="empty">아직 받아쓴 내용이 없습니다.<br>PC에서 받아쓰기를 시작하면 여기에 나타납니다.</div>';
+  if (following) toBottom(); else if (added.length && !focusedId) $('#follow').classList.remove('hidden');
 }
 
 // ───── 따라가기 ─────
@@ -249,16 +342,172 @@ let following = true;
 const nearBottom = () => innerHeight + scrollY >= document.documentElement.scrollHeight - 80;
 function toBottom() { requestAnimationFrame(() => scrollTo(0, document.documentElement.scrollHeight)); }
 addEventListener('scroll', () => {
+  if (focusedId) return;
   const nb = nearBottom();
   if (nb !== following) { following = nb; if (nb) $('#follow').classList.add('hidden'); }
 }, { passive: true });
 $('#follow').onclick = () => { following = true; $('#follow').classList.add('hidden'); toBottom(); };
 $('#btnTop').onclick = () => { following = false; scrollTo(0, 0); $('#menu').classList.add('hidden'); $('#follow').classList.remove('hidden'); };
 
+// ───── 편집 ─────
+let editing = false, focusedId = null, speakers = [], curSpeaker = '';
+const contentMode = (() => { const d = document.createElement('div'); d.contentEditable = 'plaintext-only';
+  return d.contentEditable === 'plaintext-only' ? 'plaintext-only' : 'true'; })();
+
+function setEditing(on) {
+  editing = on;
+  document.body.classList.toggle('editing', on);
+  $('#btnEdit').classList.toggle('on', on);
+  $('#btnEdit').textContent = on ? '✏️ 편집' : '✏️';
+  for (const b of blocks.values()) if (b.p) b.p.contentEditable = on ? contentMode : 'false';
+  if (!on && document.activeElement?.classList.contains('p')) document.activeElement.blur();
+  renderSpeakers(); updateStatus();
+}
+$('#btnEdit').onclick = () => {
+  if (editing) { setEditing(false); return; }
+  if (lastData && lastData.editable === false) {
+    toast('PC 받아쓰기 프로그램을 새 버전으로 다시 켜야 휴대폰에서 고칠 수 있습니다.', 4000); return;
+  }
+  if (store.get(pinKey(), '')) { setEditing(true); toast('문단을 누르면 바로 고칠 수 있습니다'); } else openPin();
+};
+
+// 접속번호
+function openPin(msg) { $('#pinBox').classList.remove('hidden'); $('#pinErr').textContent = msg || ''; $('#pin').value = ''; setTimeout(() => $('#pin').focus(), 50); }
+$('#btnPinCancel').onclick = () => $('#pinBox').classList.add('hidden');
+$('#pin').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#btnPin').click(); });
+$('#btnPin').onclick = async () => {
+  const pin = $('#pin').value.trim();
+  if (!/^\d{6}$/.test(pin)) { $('#pinErr').textContent = '숫자 6자리를 넣으세요'; return; }
+  $('#pinErr').textContent = '확인 중…';
+  try {
+    const r = await rpc('live_edit', { p_room: room, p_pin: pin, p_op: { op: 'check' } });
+    if (r.ok) { store.set(pinKey(), pin); $('#pinBox').classList.add('hidden'); setEditing(true); toast('문단을 누르면 바로 고칠 수 있습니다'); }
+    else $('#pinErr').textContent = errText(r.error);
+  } catch { $('#pinErr').textContent = '연결이 안 됩니다. 잠시 후 다시 해 보세요.'; }
+};
+$('#btnForgetPin').onclick = () => { store.del(pinKey()); setEditing(false); $('#menu').classList.add('hidden'); toast('이 휴대폰의 편집을 잠갔습니다'); };
+function errText(e) {
+  return ({ wrong_pin: '접속번호가 맞지 않습니다. PC 화면의 번호를 다시 확인하세요.',
+    locked: '여러 번 틀려서 10분 동안 막혔습니다.', edit_off: 'PC 프로그램을 새 버전으로 다시 켜야 고칠 수 있습니다.',
+    pc_not_taking: 'PC가 수정 내용을 받아 가지 않고 있습니다. PC 프로그램이 켜져 있는지 확인하세요.',
+    no_room: '방을 찾지 못했습니다.' })[e] || ('고치지 못했습니다 (' + e + ')');
+}
+
+// 수정 요청 보내기 — 순서를 지키도록 하나씩
+let chain = Promise.resolve();
+function send(op) {
+  chain = chain.then(async () => {
+    const pin = store.get(pinKey(), '');
+    if (!pin) { openPin(); return; }
+    try {
+      const r = await rpc('live_edit', { p_room: room, p_pin: pin, p_op: op });
+      if (!r.ok) {
+        if (r.error === 'wrong_pin') { store.del(pinKey()); setEditing(false); openPin(errText(r.error)); }
+        else toast(errText(r.error), 4000);
+        if (op.op === 'update') { delete pending[op.id]; }
+      }
+    } catch { toast('보내지 못했습니다. 인터넷 연결을 확인하세요.', 3500); }
+    pullSoon();
+  });
+  updateStatus();
+  return chain;
+}
+
+// 글자 고치기: 멈추고 0.7초 뒤, 또는 편집을 끝낼 때 보낸다
+const typing = {};
+function flush(id) {
+  clearTimeout(typing[id]); delete typing[id];
+  const b = blocks.get(id), s = segs.get(id);
+  if (!b || !b.p || !s) return;
+  const text = b.p.textContent.replace(/\n+/g, ' ');
+  const base = pending[id] ? pending[id].text : s.text;
+  if (text === base) return;
+  pending[id] = { text, at: Date.now() };
+  send({ op: 'update', id, text });
+}
+const list = $('#list');
+list.addEventListener('input', (e) => {
+  const id = e.target.dataset?.id; if (!id) return;
+  clearTimeout(typing[id]); typing[id] = setTimeout(() => flush(id), 700);
+});
+list.addEventListener('focusin', (e) => {
+  if (!editing || !e.target.classList?.contains('p')) return;
+  focusedId = e.target.dataset.id; following = false;
+  document.body.classList.add('focusing'); $('#follow').classList.add('hidden'); placeBar();
+});
+list.addEventListener('focusout', (e) => {
+  const id = e.target.dataset?.id; if (!id) return;
+  flush(id);
+  setTimeout(() => { if (!document.activeElement?.classList.contains('p')) { focusedId = null; document.body.classList.remove('focusing'); } }, 120);
+});
+function caretPos(el) {
+  const sel = getSelection(); if (!sel.rangeCount) return el.textContent.length;
+  const r = sel.getRangeAt(0).cloneRange(); r.selectNodeContents(el); r.setEnd(sel.getRangeAt(0).startContainer, sel.getRangeAt(0).startOffset);
+  return r.toString().length;
+}
+list.addEventListener('keydown', (e) => {
+  const el = e.target; const id = el.dataset?.id; if (!id || !editing) return;
+  if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); doAct('split'); }
+  else if (e.key === 'Backspace' && caretPos(el) === 0 && getSelection().isCollapsed) { e.preventDefault(); doAct('merge'); }
+});
+// 버튼을 눌러도 문단에서 커서가 빠지지 않게
+document.querySelectorAll('#ebar button').forEach((b) => b.addEventListener('pointerdown', (e) => e.preventDefault()));
+$('#ebar').addEventListener('click', (e) => { const a = e.target.dataset?.act; if (a) doAct(a); });
+function doAct(act) {
+  const id = focusedId; const b = id && blocks.get(id); if (!b) return;
+  if (act === 'done') { b.p.blur(); return; }
+  if (act === 'split') {
+    const pos = caretPos(b.p);
+    flush(id);
+    send({ op: 'split', id, pos });
+    b.p.blur(); toast('문단을 나눴습니다');
+  } else if (act === 'merge') {
+    flush(id); send({ op: 'merge_prev', id }); b.p.blur(); toast('앞 문단과 합쳤습니다');
+  } else if (act === 'delete') {
+    if (!confirm('이 문단을 지울까요?')) return;
+    clearTimeout(typing[id]); delete pending[id];
+    send({ op: 'delete', id }); b.p.blur(); b.el.classList.add('hidden');
+  }
+}
+// 키보드가 올라오면 버튼 줄도 키보드 위로
+function placeBar() {
+  const vv = window.visualViewport; if (!vv) return;
+  $('#ebar').style.bottom = Math.max(0, innerHeight - vv.height - vv.offsetTop) + 'px';
+}
+window.visualViewport?.addEventListener('resize', placeBar);
+window.visualViewport?.addEventListener('scroll', placeBar);
+
+// 화자 버튼 (PC의 F1~F9와 같음): 고치는 문단이 있으면 그 문단부터, 그리고 앞으로 들어올 문단에도
+function renderSpeakers() {
+  const bar = $('#spkbar');
+  if (!editing) { bar.innerHTML = ''; return; }
+  const chip = (label, cls, fn) => { const b = document.createElement('button'); b.textContent = label; if (cls) b.className = cls;
+    b.addEventListener('pointerdown', (e) => e.preventDefault()); b.onclick = fn; bar.append(b); };
+  bar.innerHTML = '';
+  for (const sp of speakers) chip(sp, sp === curSpeaker ? 'cur' : '', () => setSpeaker(sp));
+  chip('+ 직접', '', () => { const v = prompt('화자 이름 (예: 홍길동 위원)'); if (v && v.trim()) setSpeaker(v.trim()); });
+  chip('화자 없음', curSpeaker ? '' : 'cur', () => setSpeaker(''));
+  const sep = document.createElement('span'); sep.className = 'sep'; bar.append(sep);
+  for (const m of ['정회', '속개', '산회']) chip(m, 'mkb', () => addMarker(m));
+}
+function setSpeaker(nm) {
+  if (focusedId) { flush(focusedId); send({ op: 'set_speaker_from', id: focusedId, speaker: nm }); }
+  send({ op: 'current_speaker', speaker: nm });
+  curSpeaker = nm; renderSpeakers();
+  toast(focusedId ? `이 문단부터 화자: ${nm || '없음'}` : `새 문단 화자: ${nm || '없음'}`);
+}
+function addMarker(m) {
+  const d = new Date();
+  const text = `${d.getHours()}시${String(d.getMinutes()).padStart(2, '0')}분 ${m}`;
+  if (!confirm(`(${text}) 표시를 ${focusedId ? '이 문단 뒤에' : '맨 끝에'} 넣을까요?`)) return;
+  send({ op: 'marker', text, after: focusedId || null });
+}
+
 // ───── 시작/정지 ─────
 function start() {
-  $('#join').classList.add('hidden'); $('#hdr').classList.remove('hidden'); $('#doc').classList.remove('hidden');
+  $('#join').classList.add('hidden'); $('#top').classList.remove('hidden'); $('#doc').classList.remove('hidden');
   ver = 0; segs = new Map(); firstLoad = true; alive = true; following = true;
+  blocks.clear(); $('#list').innerHTML = '';
   setStatus('', '연결 중…'); clearTimeout(timer); tick(); wakeOn();
 }
 function stop() { alive = false; clearTimeout(timer); }
